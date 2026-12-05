@@ -1,0 +1,169 @@
+app:
+  name: "ECG INTELLIGENCE"
+  subtitle: "AI-Powered ECG Denoising, Arrhythmia Detection and Uncertainty Analysis"
+  version: "1.0.0"
+  disclaimer: >
+    This application is an educational and research prototype. It is not a medical
+    diagnostic device. Its predictions should not be used to diagnose, treat, or
+    make clinical decisions. Consult a qualified healthcare professional for medical
+    evaluation.
+
+paths:
+  raw_data_dir: "data/raw/mitdb"
+  processed_data_dir: "data/processed"
+  samples_dir: "data/samples"
+  saved_models_dir: "saved_models"
+  unet_checkpoint: "saved_models/unet_denoiser.pth"
+  classifier_checkpoint: "saved_models/arrhythmia_classifier.pth"
+  evaluation_dir: "outputs/plots"
+  reports_dir: "outputs/reports"
+
+signal:
+  target_fs: 360
+  denoiser_segment_seconds: 5.0
+  denoiser_segment_samples: 1800
+  beat_pre_r_seconds: 0.2667   # ~96 samples at 360 Hz
+  beat_post_r_seconds: 0.4444  # ~160 samples at 360 Hz
+  beat_length: 256
+  default_normalization: "zscore"
+  min_signal_seconds: 2.0
+  baseline_cutoff_hz: 0.5
+  powerline_hz: 60.0
+  high_freq_cutoff_hz: 40.0
+
+noise:
+  default_intensity: "medium"
+  intensities:
+    low:
+      baseline_amp: [0.05, 0.20]
+      powerline_amp: [0.02, 0.10]
+      emg_std: [0.02, 0.08]
+    medium:
+      baseline_amp: [0.15, 0.45]
+      powerline_amp: [0.05, 0.25]
+      emg_std: [0.05, 0.20]
+    high:
+      baseline_amp: [0.30, 0.70]
+      powerline_amp: [0.15, 0.45]
+      emg_std: [0.12, 0.35]
+  baseline_freq_hz: [0.05, 0.50]
+  powerline_freqs_hz: [50.0, 60.0]
+
+aami_classes:
+  order: ["N", "S", "V", "F", "Q"]
+  names:
+    N: "Normal Beat (N)"
+    S: "Supraventricular Ectopic Beat (S)"
+    V: "Ventricular Ectopic Beat (V)"
+    F: "Fusion Beat (F)"
+    Q: "Unknown / Paced Beat (Q)"
+  descriptions:
+    N: "Normal sinus beats, bundle branch block, and nodal/atrial escape beats."
+    S: "Atrial, nodal, or supraventricular premature and ectopic beats."
+    V: "Premature ventricular contractions and ventricular escape beats."
+    F: "Fusion of ventricular and normal beats."
+    Q: "Paced beats, fusion of paced and normal beats, and unclassifiable beats."
+
+dataset:
+  physionet_db: "mitdb"
+  # Patient-wise partitions (ensuring zero patient overlap; 201 & 202 kept together in train)
+  train_records:
+    - "101"
+    - "102"
+    - "106"
+    - "108"
+    - "109"
+    - "112"
+    - "114"
+    - "115"
+    - "116"
+    - "118"
+    - "119"
+    - "122"
+    - "124"
+    - "201"
+    - "202"
+    - "203"
+    - "205"
+    - "208"
+    - "215"
+    - "220"
+  val_records:
+    - "104"
+    - "107"
+    - "207"
+    - "209"
+    - "223"
+    - "230"
+  test_records:
+    - "100"
+    - "103"
+    - "105"
+    - "111"
+    - "113"
+    - "117"
+    - "121"
+    - "123"
+    - "200"
+    - "210"
+    - "212"
+    - "213"
+    - "214"
+    - "217"
+    - "219"
+    - "221"
+    - "222"
+    - "228"
+    - "231"
+    - "232"
+    - "233"
+    - "234"
+
+models:
+  unet:
+    in_channels: 1
+    base_channels: 32
+    depth: 4
+    dropout: 0.1
+  classifier:
+    in_channels: 1
+    num_classes: 5
+    cnn_channels: [32, 64, 128]
+    lstm_hidden: 64
+    lstm_layers: 2
+    attention_dim: 64
+    dropout: 0.3
+
+training:
+  seed: 42
+  num_workers: 0
+  profiles:
+    quick:
+      max_segments_per_record: 40
+      max_beats_per_record: 300
+      unet_epochs: 10
+      unet_batch_size: 16
+      unet_lr: 0.001
+      classifier_epochs: 15
+      classifier_batch_size: 64
+      classifier_lr: 0.001
+      patience: 5
+    full:
+      max_segments_per_record: 120
+      max_beats_per_record: 0   # 0 means use all available beats
+      unet_epochs: 35
+      unet_batch_size: 16
+      unet_lr: 0.001
+      classifier_epochs: 40
+      classifier_batch_size: 64
+      classifier_lr: 0.001
+      patience: 8
+
+uncertainty:
+  default_mc_passes: 25
+  min_mc_passes: 10
+  max_mc_passes: 100
+  # Thresholds on normalized predictive entropy H_norm in [0, 1]
+  low_uncertainty_max: 0.30
+  moderate_uncertainty_max: 0.60
+
